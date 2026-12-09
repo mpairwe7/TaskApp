@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">TaskApp</string>
+    <string name="tasks_title">Tasks</string>
+    <string name="status_online">Live</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_offline">Offline · retrying in %1$ds</string>
+    <plurals name="pending_changes">
+        <item quantity="one">%d change waiting to sync</item>
+        <item quantity="other">%d changes waiting to sync</item>
+    </plurals>
+    <string name="sync_now">Sync now</string>
+    <string name="new_task">New task</string>
+    <string name="add">Add</string>
+    <string name="title_rule">Use 1 to %1$d characters</string>
+    <string name="delete_task">Delete %1$s</string>
+    <string name="empty_state">No tasks yet. Add one below. It works offline too.</string>
+</resources>

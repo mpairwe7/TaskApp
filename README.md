@@ -51,7 +51,7 @@ Room transactions apply the sync rules (`TaskDao.acknowledge`, `applyConflict`, 
 
 ## Run it
 
-You need JDK 17 and the Android SDK (API 35).
+You need JDK 17 and the Android SDK Platform 36. The app runs on Android 8.0 (API 26) and later.
 
 ```bash
 ./gradlew :server:run
@@ -87,6 +87,10 @@ On macOS you can also run the shared tests on the iOS simulator:
 
 The sync tests (`SyncerTest`) run the app's sync engine against `InMemoryTaskStore`, the same class the server uses, so phone and server are checked against one set of rules.
 They cover lost responses, conflicts in both directions, edits made while a push is in flight, and failed syncs.
+
+## Quality audit
+
+The December 2026 audit of user flows, UX and robustness is in [docs/quality/ux-audit-2026-12.md](docs/quality/ux-audit-2026-12.md), and the reusable prompt behind it is [docs/quality/audit-prompt.md](docs/quality/audit-prompt.md). It added undo after delete, editing a task title, a warning when sync keeps failing, a loading state, and Android 16 targeting.
 
 ## Decisions
 

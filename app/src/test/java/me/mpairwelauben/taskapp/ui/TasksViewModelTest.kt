@@ -25,6 +25,7 @@ import org.junit.Test
 private class FakeTaskRepository : TaskRepository {
     private val store = MutableStateFlow<List<Task>>(emptyList())
     val connection = MutableStateFlow<ConnectionState>(ConnectionState.Connecting)
+    override val syncFailing = MutableStateFlow(false)
     var syncRequests = 0
 
     override val tasks: Flow<List<Task>> = store.map { list -> list.filterNot { it.deleted } }
@@ -37,8 +38,14 @@ private class FakeTaskRepository : TaskRepository {
     override suspend fun setDone(id: String, done: Boolean) =
         store.update { list -> list.map { if (it.id == id) it.copy(done = done) else it } }
 
+    override suspend fun rename(id: String, title: TaskTitle) =
+        store.update { list -> list.map { if (it.id == id) it.copy(title = title.value) else it } }
+
     override suspend fun delete(id: String) =
         store.update { list -> list.map { if (it.id == id) it.copy(deleted = true) else it } }
+
+    override suspend fun restore(id: String) =
+        store.update { list -> list.map { if (it.id == id) it.copy(deleted = false) else it } }
 
     override fun syncNow() {
         syncRequests++
@@ -99,5 +106,47 @@ class TasksViewModelTest {
         viewModel.syncNow()
 
         assertEquals(1, repository.syncRequests)
+    }
+
+    @Test
+    fun `stops loading once the saved tasks have been read`() = runTest {
+        val viewModel = TasksViewModel(repository)
+        assertTrue(viewModel.state.value.loading, "before anything is collected")
+
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+        assertFalse(viewModel.state.value.loading)
+    }
+
+    @Test
+    fun `a deleted task can be brought back with undo`() = runWithViewModel { viewModel ->
+        viewModel.add("Buy airtime")
+        val task = viewModel.state.value.tasks.single()
+
+        viewModel.delete(task)
+        assertEquals(task, viewModel.state.value.lastDeleted, "the screen offers undo")
+        assertTrue(viewModel.state.value.tasks.isEmpty())
+
+        viewModel.undoDelete(task)
+        assertEquals(listOf("Buy airtime"), viewModel.state.value.tasks.map { it.title })
+        assertEquals(null, viewModel.state.value.lastDeleted)
+    }
+
+    @Test
+    fun `renaming accepts a valid title and refuses a blank one`() = runWithViewModel { viewModel ->
+        viewModel.add("Buy airtme")
+        val task = viewModel.state.value.tasks.single()
+
+        assertFalse(viewModel.rename(task, "   "))
+        assertTrue(viewModel.rename(task, " Buy airtime "))
+
+        assertEquals("Buy airtime", viewModel.state.value.tasks.single().title)
+    }
+
+    @Test
+    fun `shows when sync keeps failing`() = runWithViewModel { viewModel ->
+        repository.syncFailing.value = true
+
+        assertTrue(viewModel.state.value.syncFailing)
     }
 }

@@ -17,9 +17,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,12 +30,19 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,13 +69,34 @@ import me.mpairwelauben.taskapp.ui.theme.TaskAppTheme
 @Composable
 fun TasksRoute(viewModel: TasksViewModel = viewModel(factory = TasksViewModel.Factory)) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val deletedMessage = stringResource(R.string.task_deleted)
+    val undoLabel = stringResource(R.string.undo)
+    LaunchedEffect(state.lastDeleted) {
+        val deleted = state.lastDeleted ?: return@LaunchedEffect
+        val result = snackbar.showSnackbar(deletedMessage, actionLabel = undoLabel, duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete(deleted) else viewModel.onDeletionShown()
+    }
+
     TasksScreen(
         state = state,
+        snackbar = snackbar,
         onAdd = viewModel::add,
         onToggle = viewModel::toggle,
+        onEdit = { editingId = it.id },
         onDelete = viewModel::delete,
         onSync = viewModel::syncNow,
     )
+
+    state.tasks.find { it.id == editingId }?.let { task ->
+        EditTaskDialog(
+            task = task,
+            onDismiss = { editingId = null },
+            onSave = { raw -> viewModel.rename(task, raw).also { saved -> if (saved) editingId = null } },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,10 +105,13 @@ fun TasksScreen(
     state: TasksUiState,
     onAdd: (String) -> Boolean,
     onToggle: (Task) -> Unit,
+    onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit,
     onSync: () -> Unit,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = {
@@ -95,13 +129,15 @@ fun TasksScreen(
         },
         bottomBar = { AddTaskBar(onAdd) },
     ) { padding ->
-        if (state.tasks.isEmpty()) {
+        if (state.loading) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (state.tasks.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.empty_state), textAlign = TextAlign.Center)
             }
         } else {
             LazyColumn(contentPadding = padding) {
-                items(state.tasks, key = { it.id }) { task -> TaskRow(task, onToggle, onDelete) }
+                items(state.tasks, key = { it.id }) { task -> TaskRow(task, onToggle, onEdit, onDelete) }
             }
         }
     }
@@ -125,10 +161,18 @@ private fun SyncStatus(state: TasksUiState) {
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
+    if (state.syncFailing && state.pendingCount > 0) {
+        Text(
+            text = stringResource(R.string.sync_failing),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
 }
 
 @Composable
-private fun TaskRow(task: Task, onToggle: (Task) -> Unit, onDelete: (Task) -> Unit) {
+private fun TaskRow(task: Task, onToggle: (Task) -> Unit, onEdit: (Task) -> Unit, onDelete: (Task) -> Unit) {
     ListItem(
         modifier = Modifier.toggleable(value = task.done, role = Role.Checkbox, onValueChange = { onToggle(task) }),
         leadingContent = { Checkbox(checked = task.done, onCheckedChange = null) },
@@ -136,10 +180,49 @@ private fun TaskRow(task: Task, onToggle: (Task) -> Unit, onDelete: (Task) -> Un
             Text(task.title, textDecoration = if (task.done) TextDecoration.LineThrough else null)
         },
         trailingContent = {
-            IconButton(onClick = { onDelete(task) }) {
-                Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.delete_task, task.title))
+            Row {
+                IconButton(onClick = { onEdit(task) }) {
+                    Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.edit_task_named, task.title))
+                }
+                DeleteButton(task, onDelete)
             }
         },
+    )
+}
+
+@Composable
+private fun DeleteButton(task: Task, onDelete: (Task) -> Unit) {
+    IconButton(onClick = { onDelete(task) }) {
+        Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.delete_task, task.title))
+    }
+}
+
+@Composable
+private fun EditTaskDialog(task: Task, onDismiss: () -> Unit, onSave: (String) -> Boolean) {
+    var text by rememberSaveable(task.id) { mutableStateOf(task.title) }
+    var invalid by rememberSaveable(task.id) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_task)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    invalid = false
+                },
+                label = { Text(stringResource(R.string.task_title_label)) },
+                isError = invalid,
+                supportingText = if (invalid) {
+                    { Text(stringResource(R.string.title_rule, TaskTitle.MAX_LENGTH)) }
+                } else {
+                    null
+                },
+                singleLine = true,
+            )
+        },
+        confirmButton = { TextButton(onClick = { invalid = !onSave(text) }) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -192,6 +275,7 @@ private fun TasksScreenPreview() {
     TaskAppTheme {
         TasksScreen(
             state = TasksUiState(
+                loading = false,
                 tasks = listOf(
                     Task(id = "1", title = "Top up rider float", updatedAt = 0),
                     Task(id = "2", title = "Call the dispatcher", done = true, updatedAt = 0),
@@ -201,6 +285,7 @@ private fun TasksScreenPreview() {
             ),
             onAdd = { true },
             onToggle = {},
+            onEdit = {},
             onDelete = {},
             onSync = {},
         )

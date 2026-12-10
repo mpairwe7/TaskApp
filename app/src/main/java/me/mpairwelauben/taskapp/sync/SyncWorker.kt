@@ -8,10 +8,13 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import me.mpairwelauben.taskapp.TaskApp
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -31,6 +34,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     companion object {
         private const val TAG = "SyncWorker"
         private const val WORK_NAME = "task-sync"
+
+        /** Failing uploads are retried quietly; after this many attempts the screen tells the user. */
+        private const val ATTEMPTS_BEFORE_WARNING = 3
+
+        fun failing(workManager: WorkManager): Flow<Boolean> =
+            workManager.getWorkInfosForUniqueWorkFlow(WORK_NAME).map { infos ->
+                infos.any { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount >= ATTEMPTS_BEFORE_WARNING }
+            }
 
         /**
          * Runs only with a network connection, and retries with exponential backoff from 10 s.

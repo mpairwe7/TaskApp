@@ -35,5 +35,6 @@ class AppContainer(context: Context) {
         dao = dao,
         events = TaskEventsClient(http, BuildConfig.API_BASE_URL.replaceFirst("http", "ws") + "/events"),
         requestSync = { SyncWorker.enqueue(workManager) },
+        syncFailing = SyncWorker.failing(workManager),
     )
 }

@@ -20,6 +20,7 @@ class OfflineFirstTaskRepository(
     private val dao: TaskDao,
     private val events: TaskEventsClient,
     private val requestSync: () -> Unit,
+    override val syncFailing: Flow<Boolean>,
     private val clock: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
 ) : TaskRepository {
@@ -43,7 +44,11 @@ class OfflineFirstTaskRepository(
 
     override suspend fun setDone(id: String, done: Boolean) = edit(id) { it.copy(done = done) }
 
+    override suspend fun rename(id: String, title: TaskTitle) = edit(id) { it.copy(title = title.value) }
+
     override suspend fun delete(id: String) = edit(id) { it.copy(deleted = true) }
+
+    override suspend fun restore(id: String) = edit(id) { it.copy(deleted = false) }
 
     override fun syncNow() = requestSync()
 

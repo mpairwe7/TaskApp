@@ -37,6 +37,18 @@ abstract class TaskDao {
     @Upsert
     abstract suspend fun saveCursor(cursor: SyncCursorEntity)
 
+    /**
+     * Applies a user edit to the row as it stands and marks it pending, in one transaction. Two edits made at
+     * once (a rename and a tick) then both land, instead of the later one writing back the field the earlier
+     * one changed. Returns false when there is no such task.
+     */
+    @Transaction
+    open suspend fun edit(id: String, updatedAt: Long, change: (TaskEntity) -> TaskEntity): Boolean {
+        val current = byId(id) ?: return false
+        upsert(change(current).copy(updatedAt = updatedAt, pending = true))
+        return true
+    }
+
     /** The server accepted [sent]. Clear the pending flag, unless the user edited the task again meanwhile. */
     @Transaction
     open suspend fun acknowledge(sent: Task, serverVersion: Long) {

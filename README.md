@@ -51,7 +51,7 @@ Room transactions apply the sync rules (`TaskDao.acknowledge`, `applyConflict`, 
 
 ## Run it
 
-You need JDK 17 and the Android SDK (API 35).
+You need JDK 17 and the Android SDK Platform 36. The app runs on Android 8.0 (API 26) and later.
 
 ```bash
 ./gradlew :server:run

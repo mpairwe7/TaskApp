@@ -30,6 +30,10 @@ Tasks are the user's own content, so cloud backup is left on deliberately: resto
 
 **Phase 1.** Undo, rename, sync-failure warning, loading state. Tests: 39 → 45, all passing, including undo, rename, the loading flag, the sync warning, and the repository saving rename and restore as pending edits.
 
+**Review hardening.** Code review found two more gaps, now fixed (45 → 47 tests):
+- Two edits made at once, such as a rename and a tick, could undo one another, because each read the task and wrote it back in separate steps. Each edit now changes only its own field on the row as it stands, inside one Room transaction.
+- The sync warning disappeared while a retry was running, so a slow attempt hid it. It now stays until the upload succeeds.
+
 **Phase 2.** API 36. Lint: 0 errors. The release APK (1.6 MB) has one native library (Compose graphics path), 16 KB aligned on every ABI.
 
 ## Phase 3 roadmap

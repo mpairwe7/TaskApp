@@ -40,8 +40,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         fun failing(workManager: WorkManager): Flow<Boolean> =
             workManager.getWorkInfosForUniqueWorkFlow(WORK_NAME).map { infos ->
-                infos.any { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount >= ATTEMPTS_BEFORE_WARNING }
+                infos.any { keepsFailing(it.state, it.runAttemptCount) }
             }
+
+        /** Waiting to retry or retrying again, after several failures. Clears once the work finishes. */
+        internal fun keepsFailing(state: WorkInfo.State, attempts: Int) =
+            !state.isFinished && attempts >= ATTEMPTS_BEFORE_WARNING
 
         /**
          * Runs only with a network connection, and retries with exponential backoff from 10 s.

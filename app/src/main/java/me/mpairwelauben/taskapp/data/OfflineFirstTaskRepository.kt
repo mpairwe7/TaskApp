@@ -52,9 +52,9 @@ class OfflineFirstTaskRepository(
 
     override fun syncNow() = requestSync()
 
-    private suspend fun edit(id: String, change: (Task) -> Task) {
-        val current = dao.byId(id)?.toTask() ?: return
-        save(change(current).copy(updatedAt = clock()))
+    /** [change] sets only the field the edit owns, on the row as it stands. */
+    private suspend fun edit(id: String, change: (TaskEntity) -> TaskEntity) {
+        if (dao.edit(id, clock(), change)) requestSync()
     }
 
     private suspend fun save(task: Task) {

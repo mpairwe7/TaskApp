@@ -88,6 +88,10 @@ On macOS you can also run the shared tests on the iOS simulator:
 The sync tests (`SyncerTest`) run the app's sync engine against `InMemoryTaskStore`, the same class the server uses, so phone and server are checked against one set of rules.
 They cover lost responses, conflicts in both directions, edits made while a push is in flight, and failed syncs.
 
+## Quality audit
+
+The December 2026 audit of user flows, UX and robustness is in [docs/quality/ux-audit-2026-12.md](docs/quality/ux-audit-2026-12.md), and the reusable prompt behind it is [docs/quality/audit-prompt.md](docs/quality/audit-prompt.md). It added undo after delete, editing a task title, a warning when sync keeps failing, a loading state, and Android 16 targeting.
+
 ## Decisions
 
 Architecture decisions are recorded in [docs/adr](docs/adr/README.md).
